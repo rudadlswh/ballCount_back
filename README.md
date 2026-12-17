@@ -13,7 +13,7 @@
 
 ## 소개
 
-KBO Score Backend는 공식 KBO 데이터를 수집·파싱·정규화해 iOS 앱에 REST와 SSE로 제공하고, 경기 변화를 APNs·FCM·Live Activity로 전달하는 Spring Boot 서비스입니다.
+KBO Score Backend는 공식 KBO 데이터를 수집·파싱·정규화해 iOS 앱에 REST와 SSE로 제공하고, 경기 변화를 APNs·Live Activity로 전달하는 Spring Boot 서비스입니다.
 
 외부 원천의 지연과 형식 변화, 초 단위 중복 응답, 부분 실패를 정상적인 운영 조건으로 다룹니다. 동일한 입력은 다시 저장하거나 알리지 않고, 트랜잭션이 완료된 상태만 외부로 전달하며, 실패한 작업도 다음 실행과 진단 기록을 잃지 않도록 설계했습니다.
 
@@ -42,7 +42,7 @@ KBO Score Backend는 공식 KBO 데이터를 수집·파싱·정규화해 iOS �
 | 적응형 동기화 | 경기 상태에 따라 30분 → 5분/1분 → 1초 → 30초로 수집 주기 전환 |
 | 멱등 처리 | SHA-256 raw hash와 고유 event key로 중복 저장·알림 차단 |
 | 앱 API | 일정, 스코어보드, 상세, 라인업, 순위와 직관 기록 제공 |
-| 실시간 전달 | SSE, APNs, FCM과 Live Activity 업데이트 |
+| 실시간 전달 | SSE, APNs와 Live Activity 업데이트 |
 | 운영 도구 | Thymeleaf + HTMX 관리자 콘솔, 작업·실패·로그 조회 |
 | 배포 안전성 | 스키마·runtime role·APNs 설정 검증, Docker와 GitHub Actions |
 
@@ -52,7 +52,7 @@ KBO Score Backend는 공식 KBO 데이터를 수집·파싱·정규화해 iOS �
 - **Web:** Spring MVC, Thymeleaf, HTMX, springdoc-openapi
 - **Data:** PostgreSQL, Spring Data JPA/JDBC, Flyway
 - **Collection:** Java HTTP Client, jsoup
-- **Realtime:** Server-Sent Events, APNs, FCM, Live Activity
+- **Realtime:** Server-Sent Events, APNs, Live Activity
 - **Operations:** Docker, Docker Compose, GHCR, GitHub Actions
 - **Test:** JUnit 5, Spring Boot Test
 
@@ -70,7 +70,6 @@ flowchart LR
     DB --> SSE[SSE Stream]
     Sync --> Event[Notification Events]
     Event --> APNS[APNs / Live Activity]
-    Event --> FCM[FCM]
     DB --> Admin[Admin Console]
 ~~~
 
@@ -96,13 +95,9 @@ flowchart LR
 
    실행 중 예외가 발생해도 다음 tick을 예약합니다. 실패 시 기본 재시도 간격은 10초이며 작업과 실패 기록은 별도 트랜잭션으로 남깁니다.
 
-### FCM 전달 실패 처리
+### 푸시 전송 시간 제한
 
-APNs와 FCM 전송, FCM OAuth 토큰 발급은 공통 HTTP 설정을 사용합니다. 연결 시간 제한은 기본 3초(`KBO_HTTP_CONNECT_TIMEOUT`), 요청 시간 제한은 기본 10초(`KBO_HTTP_REQUEST_TIMEOUT`)입니다. OAuth 서버 응답이 지연되어도 인증 토큰 발급이 무기한 대기하지 않습니다.
-
-기기 토큰 무효 처리는 응답의 `error.details`에 FCM 오류 타입과 `UNREGISTERED`가 함께 있을 때 적용합니다. 일반 404, 잘못된 프로젝트 설정, HTML 오류 응답이나 JSON 파싱 실패만으로 기기를 비활성화하지 않습니다. 오류 형식은 [Firebase 공식 오류 코드 문서](https://firebase.google.com/docs/cloud-messaging/error-codes)를 따릅니다.
-
-관련 회귀 테스트는 `FcmAccessTokenProviderTest`와 `FcmPushServiceTest`에서 요청 시간 제한, 실패 후 복구, 토큰 캐시, 중단 상태 유지, 오류 분류와 401 재시도 횟수를 확인합니다.
+APNs 전송은 공통 HTTP 설정을 사용합니다. 연결 시간 제한은 기본 3초(`KBO_HTTP_CONNECT_TIMEOUT`), 요청 시간 제한은 기본 10초(`KBO_HTTP_REQUEST_TIMEOUT`)입니다.
 
 ## 동기화 주기
 
@@ -184,7 +179,7 @@ SPRING_DATASOURCE_PASSWORD=your-password
 
 로컬에서 동기화를 직접 검증할 때만 reader를 writer로 바꾸고 APP_SYNC_ENABLED=true를 사용합니다.
 
-> .env, APNs .p8, FCM service-account JSON과 인증서는 Git에 커밋하지 마세요.
+> .env, APNs .p8과 인증서는 Git에 커밋하지 마세요.
 
 ### 3. 실행
 
@@ -376,7 +371,7 @@ APNS_BUNDLE_ID=com.chogm.kboScore
 APNS_PRIVATE_KEY_PATH=/run/secrets/AuthKey_ABC123.p8
 ~~~
 
-FCM을 활성화하는 경우 service-account JSON도 ./secrets에 두고 GOOGLE_APPLICATION_CREDENTIALS로 container 경로를 전달합니다. mount한 파일은 UID/GID 10001이 읽을 수 있어야 합니다.
+mount한 파일은 UID/GID 10001이 읽을 수 있어야 합니다.
 
 > docker compose config 결과에는 .env 값이 포함될 수 있으므로 공개 로그나 이슈에 붙이지 마세요.
 
@@ -397,7 +392,7 @@ GitHub Actions는 테스트 성공 후 linux/amd64, linux/arm64 이미지를 GHC
 
 - production port 8088은 외부에 직접 공개하지 않고 HTTPS reverse proxy 뒤에 둡니다.
 - production writer는 하나만 실행해 중복 수집과 알림을 방지합니다.
-- .env, DB credential, admin key, APNs·FCM credential은 저장소 밖에서 관리합니다.
+- .env, DB credential, admin key, APNs credential은 저장소 밖에서 관리합니다.
 - APNs key가 노출됐을 가능성이 있으면 즉시 폐기하고 새 key로 교체합니다.
 - reader 또는 role 미지정 환경에서는 APP_SYNC_ENABLED=false를 유지합니다.
 - production 배포 후에는 /healthz, 관리자 작업 상태와 실패 로그를 확인합니다.
