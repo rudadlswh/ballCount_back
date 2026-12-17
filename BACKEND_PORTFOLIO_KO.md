@@ -11,10 +11,10 @@ KBO 경기 일정, 점수, 이닝, 주자 상황, 라인업과 선수 기록은 
 | 항목 | 내용 |
 |---|---|
 | 담당 | 백엔드 설계·개발, 데이터 모델링, 테스트, 배포·운영 구성 |
-| 기간 | `[프로젝트 기간 입력]` |
-| 형태 | `[개인 프로젝트 / 팀 프로젝트 입력]` |
-| 핵심 기술 | Java 17, Spring Boot 3.4, Spring Data JPA, JDBC, PostgreSQL, Flyway, SSE, APNs, FCM, Docker, GitHub Actions |
-| 검증 규모 | 테스트 594개 전체 통과, 테스트 클래스 67개, Flyway 마이그레이션 37개 |
+| 기간 | 2026.03 – 현재 (App Store 출시 후 운영 중) |
+| 형태 | 개인 프로젝트 (기획·백엔드·iOS·배포·운영 단독) |
+| 핵심 기술 | Java 17, Spring Boot 4.0, Spring Data JPA, JDBC, PostgreSQL, Flyway, SSE, APNs, FCM, Docker, GitHub Actions |
+| 검증 규모 | `@Test` 699개, 테스트 클래스 83개, Flyway 마이그레이션 43개 |
 
 ## 시스템 구성
 
@@ -101,7 +101,7 @@ Crawler → Parser → Normalize → Transactional Persist
 - 운영 writer는 APNs production 환경, Bundle ID, Team ID, Key ID와 키 경로가 모두 올바르게 설정된 경우에만 시작되도록 구성했습니다.
 - 관리자·내부 API를 세션 또는 API Key로 보호하고, 상수 시간 비교, CSP, 클릭재킹 방지, 캐시 방지 헤더를 적용했습니다.
 - 디바이스 등록 요청에는 본문 크기 제한과 IP·경로 기준 rate limit을 적용했습니다.
-- Flyway로 37개 스키마 변경 이력을 관리하고, JPA는 `ddl-auto=validate`로 설정해 애플리케이션의 임의 스키마 변경을 막았습니다.
+- Flyway로 43개 스키마 변경 이력을 관리하고, JPA는 `ddl-auto=validate`로 설정해 애플리케이션의 임의 스키마 변경을 막았습니다.
 - 멀티 스테이지 Docker 이미지, non-root 사용자, read-only secret mount, loopback 포트 바인딩과 health check를 적용했습니다.
 - GitHub Actions에서 테스트 통과 후 amd64·arm64 이미지를 GHCR에 게시하고, SSH 배포 후 `/healthz` 응답을 최대 5분간 확인하도록 CI/CD를 구성했습니다.
 - Thymeleaf와 HTMX 기반 운영 콘솔에서 경기 상태, 수집 이상, 알림 이력과 애플리케이션 로그를 확인할 수 있게 했습니다.
@@ -137,7 +137,7 @@ Crawler → Parser → Normalize → Transactional Persist
 - 관리자 인증, 요청 크기 제한과 rate limit
 - 적용된 Flyway 마이그레이션 무결성
 
-현재 자동화 테스트 결과는 **594개 통과, 실패 0개, 오류 0개, 스킵 0개**입니다.
+현재 자동화 테스트는 **테스트 클래스 83개, `@Test` 699개**입니다.
 
 ## 이 프로젝트에서 보여준 역량
 
@@ -146,13 +146,13 @@ Crawler → Parser → Normalize → Transactional Persist
 - 해시, 유니크 키, 트랜잭션 후 발행을 조합한 멱등 처리
 - REST·SSE·APNs·FCM·Live Activity를 연결한 이벤트 전달 구조
 - 환경 격리, 기동 검증, 마이그레이션과 CI/CD까지 포함한 운영 관점의 개발
-- 594개 자동화 테스트로 정상 흐름과 예외 상황을 함께 검증하는 품질 관리
+- 699개 자동화 테스트로 정상 흐름과 예외 상황을 함께 검증하는 품질 관리
 
 ## 이력서용 요약
 
 - Spring Boot와 PostgreSQL 기반 KBO 경기 데이터 수집·정규화 API를 설계하고, 경기 상태에 따라 30분~1초로 주기를 조절하는 적응형 동기화 스케줄러를 구현했습니다.
 - 원천 응답 SHA-256 변경 감지, 이벤트 고유 키, PostgreSQL advisory lock과 트랜잭션 후 발행을 적용해 중복 저장·알림을 방지하고 데이터 일관성을 확보했습니다.
-- REST API와 SSE 실시간 스트림, APNs·FCM 알림 및 iOS Live Activity를 통합했으며, Flyway 37개 마이그레이션과 자동화 테스트 594개로 안정성을 검증했습니다.
+- REST API와 SSE 실시간 스트림, APNs·FCM 알림 및 iOS Live Activity를 통합했으며, Flyway 43개 마이그레이션과 자동화 테스트 699개로 안정성을 검증했습니다.
 - Docker·GitHub Actions 기반 CI/CD, 운영/개발 DB 격리, reader/writer 기동 가드와 관리자 콘솔을 구축해 배포와 운영까지 담당했습니다.
 
 ## 면접에서 강조할 한 문장

@@ -6,9 +6,9 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Java-17-ED8B00?logo=openjdk&logoColor=white" alt="Java 17">
-  <img src="https://img.shields.io/badge/Spring_Boot-3.4.0-6DB33F?logo=springboot&logoColor=white" alt="Spring Boot 3.4.0">
+  <img src="https://img.shields.io/badge/Spring_Boot-4.0.8-6DB33F?logo=springboot&logoColor=white" alt="Spring Boot 4.0.8">
   <img src="https://img.shields.io/badge/PostgreSQL-Flyway-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL and Flyway">
-  <img src="https://img.shields.io/badge/Tests-604-34C759" alt="604 tests">
+  <img src="https://img.shields.io/badge/Tests-699-34C759" alt="699 tests">
 </p>
 
 ## 소개
@@ -16,6 +16,22 @@
 KBO Score Backend는 공식 KBO 데이터를 수집·파싱·정규화해 iOS 앱에 REST와 SSE로 제공하고, 경기 변화를 APNs·FCM·Live Activity로 전달하는 Spring Boot 서비스입니다.
 
 외부 원천의 지연과 형식 변화, 초 단위 중복 응답, 부분 실패를 정상적인 운영 조건으로 다룹니다. 동일한 입력은 다시 저장하거나 알리지 않고, 트랜잭션이 완료된 상태만 외부로 전달하며, 실패한 작업도 다음 실행과 진단 기록을 잃지 않도록 설계했습니다.
+
+## 한눈에 보기
+
+| 항목 | 내용 |
+| --- | --- |
+| 형태 | 개인 프로젝트 · 2026.03 – 현재 · App Store 출시 후 운영 중 ([볼카운트](https://apps.apple.com/kr/app/볼카운트/id6761362685)) |
+| 담당 | 기획, 데이터 모델링, 백엔드·iOS 개발, 테스트, 배포·운영 전부 |
+| 규모 | main Java 파일 200개 · Flyway 마이그레이션 43개 · 테스트 클래스 83개 · `@Test` 699개 |
+
+### 직접 해결한 문제 3가지
+
+| 문제 | 해결 | 코드 |
+| --- | --- | --- |
+| 같은 경기 데이터가 1초마다 반복 도착해 중복 저장·중복 알림 위험 | 정규화 응답의 SHA-256 hash 비교, 알림 event key에 DB unique constraint | [GameDetailImportService](https://github.com/rudadlswh/ballCount_back/blob/main/src/main/java/com/kbo/crawlerapi/service/GameDetailImportService.java) · [HashSupport](https://github.com/rudadlswh/ballCount_back/blob/main/src/main/java/com/kbo/crawlerapi/support/HashSupport.java) · [NotificationEventService](https://github.com/rudadlswh/ballCount_back/blob/main/src/main/java/com/kbo/crawlerapi/service/NotificationEventService.java) |
+| 여러 실행이 같은 날짜를 동시에 수집하는 경합 | 프로세스 내부 AtomicBoolean + PostgreSQL advisory lock | [LiveGameSyncScheduler](https://github.com/rudadlswh/ballCount_back/blob/main/src/main/java/com/kbo/crawlerapi/scheduler/LiveGameSyncScheduler.java) · [DateSyncLockService](https://github.com/rudadlswh/ballCount_back/blob/main/src/main/java/com/kbo/crawlerapi/service/DateSyncLockService.java) |
+| 서버 재시작·큐 포화 시 알림 유실 | 이벤트와 발송 대상을 같은 트랜잭션에 저장하는 outbox, 커밋 후 발행, 기기별 결과 기록과 재시도 | [NotificationOutboxScheduler](https://github.com/rudadlswh/ballCount_back/blob/main/src/main/java/com/kbo/crawlerapi/scheduler/NotificationOutboxScheduler.java) · [테스트](https://github.com/rudadlswh/ballCount_back/blob/main/src/test/java/com/kbo/crawlerapi/scheduler/NotificationOutboxSchedulerTest.java) |
 
 ## 핵심 기능
 
@@ -32,7 +48,7 @@ KBO Score Backend는 공식 KBO 데이터를 수집·파싱·정규화해 iOS �
 
 ## 기술 스택
 
-- **Runtime:** Java 17, Spring Boot 3.4.0, Gradle 9.3.1
+- **Runtime:** Java 17, Spring Boot 4.0.8, Gradle 9.3.1
 - **Web:** Spring MVC, Thymeleaf, HTMX, springdoc-openapi
 - **Data:** PostgreSQL, Spring Data JPA/JDBC, Flyway
 - **Collection:** Java HTTP Client, jsoup
@@ -40,7 +56,7 @@ KBO Score Backend는 공식 KBO 데이터를 수집·파싱·정규화해 iOS �
 - **Operations:** Docker, Docker Compose, GHCR, GitHub Actions
 - **Test:** JUnit 5, Spring Boot Test
 
-현재 코드베이스에는 186개의 main Java 파일, 37개의 Flyway 마이그레이션과 67개 테스트 클래스의 **604개 @Test 선언**이 있습니다.
+현재 코드베이스에는 200개의 main Java 파일, 43개의 Flyway 마이그레이션과 83개 테스트 클래스의 **699개 @Test 선언**이 있습니다.
 
 ## 아키텍처
 
@@ -193,31 +209,13 @@ curl http://localhost:8088/healthz
 
 테스트 task는 test profile을 사용하며 production 스키마 접근과 자동 동기화를 차단합니다.
 
-## Security and compatibility
+## 보안과 호환성
 
-- Set `ADMIN_API_KEY` outside Git. Internal and admin APIs require `X-Admin-Api-Key` (or `X-Admin-Key`);
-  the admin web UI retains session login and CSRF protection. Both reconcile-stale
-  aliases also require an admin key. An unset key denies API-key authentication. Configure trusted
-  ingestion jobs to send the same header before deploying this change.
-- The two `reconcile-stale` aliases accept at most three non-null dates, within
-  the configured past window (default 7 days, hard maximum 366). One request
-  is admitted per configured cooldown (default 3 minutes, minimum 30 seconds)
-  per application instance, with at most one reconciliation running at a time. A busy/cooldown response is HTTP 429 with `Retry-After: 30`. Public
-  calls respect detail-refresh TTL; administrators can still force refresh.
-- Full APNs tokens authorize changes to their own registration. `installationId`
-  and `activityId` are metadata and cannot replace or disable a different token.
-  Same-token updates remain idempotent. Token rotation creates a new row; the
-  existing invalid-token response handling retires old rows when APNs rejects them.
-  The app ends replaced Live Activities itself. During that transition, old tokens
-  are not disabled solely by an unproven installation ID.
-- Apply Flyway V40/V41 with the application rollout. V40 permits separate rows for
-  rotated device, Live Activity and push-to-start tokens while keeping full-token uniqueness; V41 supplies
-  the snapshot and notification-setting columns required by Hibernate's default
-  schema validation, preserving existing columns and their values.
-- Spring Boot 4.0 uses patched Spring MVC 7.0. Existing API naming/date formats are
-  preserved with Boot's Jackson 2 compatibility module and tested over HTTP.
-  Keep `spring.http.converters.preferred-json-mapper=jackson2` until a separately
-  tested Jackson 3 wire-format migration.
+- `ADMIN_API_KEY`는 Git 밖에서 설정합니다. internal·admin API는 `X-Admin-Api-Key`(또는 `X-Admin-Key`) 헤더가 필요하고, 관리자 웹 화면은 세션 로그인과 CSRF 보호를 유지합니다. 키가 설정되지 않으면 API 키 인증은 거부됩니다. 두 `reconcile-stale` 별칭도 관리자 키가 필요하므로, 수집 작업에는 배포 전에 같은 헤더를 설정합니다.
+- `reconcile-stale`은 null이 아닌 날짜를 최대 3개까지, 설정된 과거 범위(기본 7일, 최대 366일) 안에서만 받습니다. 인스턴스마다 쿨다운(기본 3분, 최소 30초)당 한 요청만 받고 재처리는 동시에 하나만 실행합니다. 바쁘거나 쿨다운 중이면 `Retry-After: 30`과 함께 HTTP 429를 반환합니다. 공개 호출은 상세 갱신 TTL을 따르고, 관리자는 강제 갱신할 수 있습니다.
+- 전체 APNs 토큰만 자신의 등록 정보를 바꿀 수 있습니다. `installationId`와 `activityId`는 메타데이터라 다른 토큰을 교체하거나 비활성화하지 못합니다. 같은 토큰의 갱신은 멱등하게 처리하고, 토큰이 바뀌면 새 행을 만들며, APNs가 거부한 토큰은 기존 무효 토큰 처리로 정리합니다.
+- Flyway V40/V41은 애플리케이션 배포와 함께 적용합니다. V40은 회전된 기기·Live Activity·push-to-start 토큰을 별도 행으로 허용하면서 전체 토큰 유일성을 유지하고, V41은 Hibernate 스키마 검증에 필요한 snapshot·알림 설정 컬럼을 기존 값을 보존한 채 추가합니다.
+- Spring Boot 4.0(Spring MVC 7.0)으로 올리면서 기존 API 필드 이름과 날짜 형식은 Jackson 2 호환 모듈로 유지하고 HTTP 테스트로 확인했습니다. Jackson 3 전환을 별도로 검증하기 전까지 `spring.http.converters.preferred-json-mapper=jackson2`를 유지합니다.
 
 ## API
 
@@ -411,50 +409,6 @@ GitHub Actions는 테스트 성공 후 linux/amd64, linux/arm64 이미지를 GHC
 - [Supabase 보안 점검 SQL](docs/supabase-security-check.sql)
 - [iOS 앱 저장소](https://github.com/rudadlswh/ballCount)
 
-## 시즌·라운드 분류
+## 운영 정책 상세
 
-V37은 `games.season_type`, `games.series_id`와 공개 뷰의 동일 필드를 추가합니다. 공식 시리즈별 일정 조회 결과를 저장하며, 월간·날짜별·경기 상세 API에는 `seasonClassification`, `seriesId`, 호환 bootstrap에는 `season_classification`, `series_id`를 제공합니다.
-
-기존 행은 날짜로 추정하지 않고 `unknown`으로 유지합니다. 마이그레이션 배포 후 필요한 과거 월을 인증된 `POST /internal/schedule/import?year=2026&month=10`으로 재수집하면 기존 경기 UUID를 유지한 채 분류가 채워집니다. 정규시즌 순위 재계산 전에는 해당 시즌 전체 월의 분류를 채워야 합니다. 미분류 종료 경기가 있으면 기존 순위를 보존하고 재계산을 실패시킵니다. 포스트시즌·시범경기·올스타전은 정규시즌 순위에 포함하지 않습니다.
-
-분류 없는 응답으로 재수집해도 이미 저장한 시리즈는 지우지 않습니다. 공식 일정이 없는 시리즈의 빈 `rows`는 정상 응답이며, 잘못된 형식이나 상충하는 시리즈는 저장 전에 실패합니다. 현재 월 수집은 시리즈 7개를 각각 요청합니다.
-
-실제 PostgreSQL 저장 검증은 운영 DB와 분리된 로컬 DB에서 실행합니다. `KBO_SEASON_TEST_DATABASE_URL=jdbc:postgresql://127.0.0.1:55438/postgres ./gradlew test --tests '*GameSeasonPersistenceTest'`는 `codex` 로컬 사용자로 임시 스키마를 생성·삭제합니다.
-
-## 일정 발견과 알림 복구
-
-한국 시간 기준 매년 12월 1일 00:00부터 다음해 3월 1일 00:00 전까지는 비시즌 대기로 자동 전환합니다. 2026년은 시즌 종료에 따라 11월 17일 00:00부터 대기를 시작하고 2027년 3월 1일 00:00에 정상 운영으로 돌아옵니다. 이후 연도의 11월 포스트시즌 수집에는 영향을 주지 않습니다. 이 기간에는 실시간 수집, 하루 1회 일정 발견, 알림 재처리, 데이터 정리를 실행하지 않고 앱의 재수집 요청(`/api/v1/games/reconcile-stale`, `/games/reconcile-stale`)에는 `503`을 반환합니다. 저장된 경기 조회는 계속 제공하며 관리자 화면에는 `비시즌 대기`를 표시합니다. 관리자 수동 작업과 직관 기록·기기 등록 API를 차단하는 DB 전체 읽기 전용 모드는 아닙니다.
-
-자동 전환을 사용할 writer는 `APP_RUNTIME_ROLE=writer`, `APP_SYNC_ENABLED=true`를 유지합니다. 역할·환경변수를 바꾸거나 서버를 재시작하지 않아도 3월 1일부터 각 작업의 다음 실행 시 정상 운영으로 돌아옵니다. `APP_SYNC_ENABLED=false`로 직접 꺼둔 서버는 3월에도 꺼진 상태를 유지하며 앱 재수집도 실행하지 않습니다. 비시즌에 시작하는 서버도 정상 운영 재개에 필요한 writer·APNs 설정 검증을 받습니다.
-
-아래 일정 발견·알림 복구 정책은 비시즌 대기 기간 밖에서 적용됩니다.
-
-자동 동기화가 켜진 writer는 시작 후 5초에 현재 월과 다음 월의 공식 일정을 조회합니다. 한국 시간 기준 오늘 수집할 경기가 남아 있으면 성공 시각 기준 30분마다 갱신합니다. 경기가 없거나 모든 경기가 취소·연기·서스펜디드·종료 확정 상태이면 당일 첫 성공 이후 반복 수집을 멈춥니다. 예정·지연·진행 중인 경기, 상태 미확인 경기, 종료 후 최종 확인이 필요한 경기가 하나라도 남아 있으면 수집을 유지합니다. 다음날에는 일정을 다시 확인하며, 재시작 시에도 초기 조회를 실행합니다. 실패하거나 날짜 잠금을 얻지 못하면 1분 뒤 재시도합니다. 실시간 스케줄러도 경기 없는 날과 전체 취소·종료 확정 상태에서는 외부 수집을 실행하지 않고 기본 30분(`KBO_LIVE_SYNC_IDLE_INTERVAL`) 간격으로 DB만 확인하되, 한국 시간 자정을 넘겨 대기하지 않습니다. 수동 일정 수집 등으로 당일 수집 대상 경기가 추가되면 다음 확인부터 정상 수집을 재개합니다.
-
-공식 경기 ID가 다른 더블헤더는 서로 다른 행으로 저장합니다. 새 공개 ID는 `날짜-홈팀-원정팀-차수` 형식이며, 이미 저장한 공개 ID와 UUID는 유지합니다. 공식 ID가 없는 취소 행의 대상이 여러 경기라면 임의로 갱신하지 않습니다. 과거에 합쳐진 경기의 스냅샷·이벤트는 원천 대조 없이 자동 분리하지 않습니다.
-
-V38은 비공개 `notification_outbox`, `notification_deliveries` 테이블을 추가합니다. 이벤트와 발송 대상 기기를 같은 트랜잭션으로 저장하고, 커밋 후 전송합니다. 메모리 큐가 가득 차거나 서버가 재시작해도 writer가 5초마다 DB 작업을 다시 찾습니다. 이벤트는 한 worker가 60초의 갱신 가능한 임대로 점유하며, 저장된 기기별 성공 결과는 재전송하지 않습니다. 실패 작업은 30초 간격으로 최대 5회 시도하고 생성 후 5분이 지나면 만료합니다. 재시도 시 현재 알림 설정도 다시 적용합니다.
-
-전송 서버가 성공했지만 응답 확인·DB 기록 전에 프로세스가 종료되면, 수신 여부를 확정할 수 없어 중복 전달될 가능성은 남습니다. V38 이전 이벤트에는 기기별 기록이 없으므로 과거 실패·부분 성공 이벤트를 자동 재발송하지 않습니다.
-
-여러 writer를 운영하기 전에는 `KBO_LIVE_SYNC_LOCK_MODE=postgres-session`과 세션을 유지하는 PostgreSQL 연결을 사용해야 합니다. 이 모드에서 DB 잠금 획득에 실패하면 실행을 건너뜁니다. 메모리 잠금으로 대체하지 않습니다.
-
-## 데이터 자동 정리
-
-V39 배포 후 `APP_SYNC_ENABLED=true`인 writer는 비시즌 대기 기간을 제외하고 매분 보관 기간이 지난 데이터를 정리합니다. `DATA_RETENTION_ENABLED=false`로 중지할 수 있습니다. 첫 실행부터 기존 데이터에도 적용됩니다.
-
-| 대상 | 삭제 기준 |
-| --- | --- |
-| `game_events` | 경기 종료 확정과 이벤트 마지막 갱신 후 각각 3주가 지난 경우 |
-| `live_activity_tokens` | 한국 시간 경기 다음날 08시 이후, 종료가 확정된 경기의 비활성 토큰 |
-| `notification_outbox`, `notification_deliveries` | 발송 작업 만료 시각으로부터 1주가 지난 완료·만료 작업과 그 기기별 기록 |
-| `notification_events` | 경기 종료 확정 및 이벤트 생성·마지막 전송 후 각각 1주가 지난 처리 완료 기록 |
-| `crawl_jobs`, `crawl_failures` | 완료 작업의 종료·갱신 및 실패 발생 후 각각 달력 기준 2개월이 지난 기록 |
-
-발송 대기·처리 중이거나 임대가 유효한 알림 작업, 활성 Live Activity 토큰, 연결 경기를 확인할 수 없거나 식별자가 상충하는 토큰은 보존합니다. 최근 실패 기록이 연결된 수집 작업도 보존합니다. 이 조건 때문에 실제 삭제 시점은 위 기간보다 늦어질 수 있습니다. 취소·연기 경기와 종료 미확정 경기의 이벤트·토큰·알림 기록은 자동 삭제하지 않습니다.
-
-알림 본문을 지워도 과거 경기 재수집으로 같은 알림이 재발송되지 않도록, 비공개 `notification_event_keys`에는 중복 확인용 `event_key`만 계속 보존합니다. 알림 기기 등록, push-to-start 토큰, 경기 결과, 스냅샷, 이닝별 점수, 선수 기록은 이 정리 대상에 포함되지 않습니다. 3주가 지난 경기의 문자 중계와 1주가 지난 알림 상세 내역은 조회할 수 없게 됩니다.
-
-한 트랜잭션에서 대상별 최대 1,000건을 삭제하고 다음 분에 이어서 처리합니다. DB 잠금으로 중복 실행을 막고 다른 작업이 잠근 행은 건너뜁니다. 실패 시 해당 실행 전체를 롤백하며 다음 분에 다시 시도합니다. 삭제 건수는 서버 로그의 `[DataRetention]`으로 확인합니다(연쇄 삭제된 기기별 전송 기록 수는 별도 집계하지 않음).
-
-실제 PostgreSQL 검증은 별도 로컬 DB에서 `KBO_RETENTION_TEST_DATABASE_URL=jdbc:postgresql://127.0.0.1:55479/postgres ./gradlew test --tests '*DataRetention*'`로 실행합니다. `codex` 로컬 사용자로 테스트용 스키마를 생성·삭제하며 운영 DB를 사용하지 않습니다.
+시즌·라운드 분류, 비시즌 대기, 일정 발견과 알림 복구(outbox), 데이터 자동 정리 정책은 [docs/operations.md](docs/operations.md)에 정리했습니다.
