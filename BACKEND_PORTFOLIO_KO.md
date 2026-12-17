@@ -13,7 +13,7 @@ KBO 경기 일정, 점수, 이닝, 주자 상황, 라인업과 선수 기록은 
 | 담당 | 백엔드 설계·개발, 데이터 모델링, 테스트, 배포·운영 구성 |
 | 기간 | 2026.03 – 현재 (App Store 출시 후 운영 중) |
 | 형태 | 개인 프로젝트 (기획·백엔드·iOS·배포·운영 단독) |
-| 핵심 기술 | Java 17, Spring Boot 4.0, Spring Data JPA, JDBC, PostgreSQL, Flyway, SSE, APNs, FCM, Docker, GitHub Actions |
+| 핵심 기술 | Java 17, Spring Boot 4.0, Spring Data JPA, JDBC, PostgreSQL, Flyway, SSE, APNs, Docker, GitHub Actions |
 | 검증 규모 | `@Test` 699개, 테스트 클래스 83개, Flyway 마이그레이션 43개 |
 
 ## 시스템 구성
@@ -25,9 +25,9 @@ Crawler → Parser → Normalize → Transactional Persist
                                       ↓
                               PostgreSQL / Supabase
                                ↙              ↘
-                    REST API · SSE         APNs · FCM
+                    REST API · SSE         APNs
                          ↓                    ↓
-                    iOS · Android      알림 · Live Activity
+                    iOS            알림 · Live Activity
 ```
 
 수집, 파싱, 도메인, 저장소, 서비스, 스케줄러, API 계층을 분리했습니다. 외부 데이터 형식이 바뀌더라도 Parser와 Crawler를 중심으로 수정 범위를 제한하고, 모바일 앱에는 정규화된 계약만 노출하도록 구성했습니다.
@@ -79,14 +79,14 @@ Crawler → Parser → Normalize → Transactional Persist
 
 - 일정, 월간 경기, 스코어보드, 경기 상세, 라인스코어, 박스스코어, 라인업, 팀 순위와 출석 기록을 정규화된 REST API로 제공했습니다.
 - 경기별 SSE 구독 레지스트리를 구현하고 스냅샷·상태 변경 이벤트를 전송했습니다. 최초 연결 시 최신 상태를 즉시 전달하고, 10초 heartbeat와 종료 경기의 연결 정리로 장시간 연결을 관리했습니다.
-- APNs와 FCM 전송 경로를 분리하고 디바이스의 플랫폼·환경·응원팀·알림 설정·모니터링 경기 조건을 기준으로 발송 대상을 선별했습니다.
+- APNs 전송 경로를 두고 디바이스의 플랫폼·환경·응원팀·알림 설정·모니터링 경기 조건을 기준으로 발송 대상을 선별했습니다.
 - 득점, 역전, 경기 시작·종료, 출루, 취소·중단·재개 등 도메인 이벤트를 감지해 상황별 알림 문구를 생성했습니다.
 - Live Activity의 content state를 해시로 비교해 변경이 없으면 전송하지 않고, 볼·스트라이크·아웃처럼 자주 바뀌는 필드는 디바운싱하되 점수와 경기 요약 변경은 즉시 전송했습니다.
 - 잘못된 디바이스 토큰은 전송 결과에 따라 비활성화해 반복 실패를 방지했습니다.
 
 ### 결과
 
-앱의 반복 폴링 의존도를 낮추면서 경기 변화가 발생한 시점에만 데이터를 전달하도록 구성했습니다. 일반 푸시, Android 푸시와 iOS Live Activity가 하나의 경기 상태 파이프라인을 공유해 채널별 데이터 불일치를 줄였습니다.
+앱의 반복 폴링 의존도를 낮추면서 경기 변화가 발생한 시점에만 데이터를 전달하도록 구성했습니다. APNs 푸시와 iOS Live Activity가 하나의 경기 상태 파이프라인을 공유해 채널별 데이터 불일치를 줄였습니다.
 
 ## 핵심 구현 4. 운영 실수를 차단하는 배포·보안 설계
 
@@ -119,7 +119,7 @@ Crawler → Parser → Normalize → Transactional Persist
 - 경기별 SSE 실시간 스트림
 - 팀 목록과 순위
 - 관람 경기 등록·삭제·조회
-- APNs·FCM 디바이스 및 Live Activity 토큰 등록
+- APNs 디바이스 및 Live Activity 토큰 등록
 
 핵심 데이터는 `teams`, `games`, `game_snapshots`, `line_scores`, `game_events`, `notification_devices`, `notification_events`, `live_activity_tokens`, `crawl_jobs`, `crawl_failures`, `attendance_records`로 나누었습니다. API DTO와 영속 엔티티를 분리해 DB 구조가 모바일 계약에 직접 노출되지 않도록 했습니다.
 
@@ -131,7 +131,7 @@ Crawler → Parser → Normalize → Transactional Persist
 - 경기 상태별 폴링 간격과 동시 실행 방지
 - 동일 해시 재수집 시 저장·전송 생략
 - 득점·출루·경기 상태 전환과 중복 이벤트 방지
-- APNs·FCM 대상 필터링, 토큰 무효화와 Live Activity 종료
+- APNs 대상 필터링, 토큰 무효화와 Live Activity 종료
 - 공개 API 응답 계약과 예외 응답
 - 개발·운영 DB 스키마 격리 및 writer 기동 조건
 - 관리자 인증, 요청 크기 제한과 rate limit
@@ -144,7 +144,7 @@ Crawler → Parser → Normalize → Transactional Persist
 - 외부 데이터의 불안정성을 내부 도메인과 API 계약에서 격리하는 설계
 - 실시간성, 비용, 데이터 일관성을 함께 고려한 상태 기반 스케줄링
 - 해시, 유니크 키, 트랜잭션 후 발행을 조합한 멱등 처리
-- REST·SSE·APNs·FCM·Live Activity를 연결한 이벤트 전달 구조
+- REST·SSE·APNs·Live Activity를 연결한 이벤트 전달 구조
 - 환경 격리, 기동 검증, 마이그레이션과 CI/CD까지 포함한 운영 관점의 개발
 - 699개 자동화 테스트로 정상 흐름과 예외 상황을 함께 검증하는 품질 관리
 
@@ -152,7 +152,7 @@ Crawler → Parser → Normalize → Transactional Persist
 
 - Spring Boot와 PostgreSQL 기반 KBO 경기 데이터 수집·정규화 API를 설계하고, 경기 상태에 따라 30분~1초로 주기를 조절하는 적응형 동기화 스케줄러를 구현했습니다.
 - 원천 응답 SHA-256 변경 감지, 이벤트 고유 키, PostgreSQL advisory lock과 트랜잭션 후 발행을 적용해 중복 저장·알림을 방지하고 데이터 일관성을 확보했습니다.
-- REST API와 SSE 실시간 스트림, APNs·FCM 알림 및 iOS Live Activity를 통합했으며, Flyway 43개 마이그레이션과 자동화 테스트 699개로 안정성을 검증했습니다.
+- REST API와 SSE 실시간 스트림, APNs 알림 및 iOS Live Activity를 통합했으며, Flyway 43개 마이그레이션과 자동화 테스트 699개로 안정성을 검증했습니다.
 - Docker·GitHub Actions 기반 CI/CD, 운영/개발 DB 격리, reader/writer 기동 가드와 관리자 콘솔을 구축해 배포와 운영까지 담당했습니다.
 
 ## 면접에서 강조할 한 문장
