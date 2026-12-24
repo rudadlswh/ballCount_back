@@ -37,11 +37,13 @@ import com.kbo.crawlerapi.api.dto.ScoreboardGameDto;
 import com.kbo.crawlerapi.api.dto.ScoreboardResponse;
 import com.kbo.crawlerapi.api.dto.TeamSummaryDto;
 import com.kbo.crawlerapi.domain.Game;
+import com.kbo.crawlerapi.domain.GameCancelReason;
 import com.kbo.crawlerapi.domain.GameSnapshot;
 import com.kbo.crawlerapi.domain.LineScore;
 import com.kbo.crawlerapi.repository.GameBoxscoreRecordReadRepository;
 import com.kbo.crawlerapi.repository.GameBoxscoreRecordReadRepository.BatterRecordReadRow;
 import com.kbo.crawlerapi.repository.GameBoxscoreRecordReadRepository.PitcherRecordReadRow;
+import com.kbo.crawlerapi.repository.GameListRow;
 import com.kbo.crawlerapi.repository.GameRepository;
 import com.kbo.crawlerapi.repository.GameSnapshotRepository;
 import com.kbo.crawlerapi.repository.LineScoreRepository;
@@ -95,13 +97,13 @@ public class GameReadService {
     }
 
     public GamesByDateResponse getGamesByDate(LocalDate date) {
-        List<Game> games = gameRepository.findByGameDateOrderByScheduledAtAscPublicGameIdAsc(date)
+        List<GameListRow> games = gameRepository.findListRowsBetween(date, date)
                 .stream().filter(game -> !game.isRemovedFromSchedule()).toList();
         return new GamesByDateResponse(date, toGameSummaries(games), latestUpdatedAt(games), false);
     }
 
     public GamesByMonthResponse getGamesByMonth(YearMonth yearMonth) {
-        List<Game> games = gameRepository.findByGameDateBetweenOrderByGameDateAscScheduledAtAscPublicGameIdAsc(
+        List<GameListRow> games = gameRepository.findListRowsBetween(
                 yearMonth.atDay(1),
                 yearMonth.atEndOfMonth()
         ).stream().filter(game -> !game.isRemovedFromSchedule()).toList();
@@ -110,7 +112,7 @@ public class GameReadService {
 
     public ScoreboardResponse getScoreboard(LocalDate date) {
         LocalDate targetDate = date != null ? date : LocalDate.now(applicationClock);
-        List<Game> games = gameRepository.findByGameDateOrderByScheduledAtAscPublicGameIdAsc(targetDate)
+        List<GameListRow> games = gameRepository.findListRowsBetween(targetDate, targetDate)
                 .stream().filter(game -> !game.isRemovedFromSchedule()).toList();
         return new ScoreboardResponse(targetDate, games.stream().map(this::toScoreboardGame).toList(), latestUpdatedAt(games), false);
     }
@@ -203,7 +205,7 @@ public class GameReadService {
                 game.getStatus().getApiValue(),
                 game.isCancelled(),
                 game.isPostponed(),
-                toCancelReason(game),
+                toCancelReason(game.getCancelReason()),
                 toTeamSummary(game.getAwayTeam()),
                 toTeamSummary(game.getHomeTeam()),
                 latestSnapshot != null && latestSnapshot.getAwayScore() != null ? latestSnapshot.getAwayScore() : game.getAwayScore(),
@@ -361,47 +363,47 @@ public class GameReadService {
         );
     }
 
-    private List<GameSummaryDto> toGameSummaries(List<Game> games) {
+    private List<GameSummaryDto> toGameSummaries(List<GameListRow> games) {
         return games.stream().map(this::toGameSummary).toList();
     }
 
-    private GameSummaryDto toGameSummary(Game game) {
+    private GameSummaryDto toGameSummary(GameListRow game) {
         return new GameSummaryDto(
-                game.getPublicGameId(),
-                game.getProvider(),
-                game.getProviderGameId(),
-                game.getGameDate(),
-                toKst(game.getScheduledAt()),
-                game.getStadium(),
-                game.getStatus().getApiValue(),
-                game.isCancelled(),
-                game.isPostponed(),
-                toCancelReason(game),
-                toTeamSummary(game.getAwayTeam()),
-                toTeamSummary(game.getHomeTeam()),
-                game.getAwayScore(),
-                game.getHomeScore(),
-                game.getAwayStartingPitcherName(),
-                game.getHomeStartingPitcherName(),
-                toKst(game.getUpdatedAt()),
-                toKst(game.getSourceUpdatedAt()),
+                game.publicGameId(),
+                game.provider(),
+                game.providerGameId(),
+                game.gameDate(),
+                toKst(game.scheduledAt()),
+                game.stadium(),
+                game.status().getApiValue(),
+                game.cancelled(),
+                game.postponed(),
+                toCancelReason(game.cancelReason()),
+                new TeamSummaryDto(game.awayTeamCode(), game.awayTeamName(), game.awayTeamShortName(), game.awayTeamLogoUrl()),
+                new TeamSummaryDto(game.homeTeamCode(), game.homeTeamName(), game.homeTeamShortName(), game.homeTeamLogoUrl()),
+                game.awayScore(),
+                game.homeScore(),
+                game.awayStartingPitcherName(),
+                game.homeStartingPitcherName(),
+                toKst(game.updatedAt()),
+                toKst(game.sourceUpdatedAt()),
                 false,
-                game.getSeasonType(),
-                game.getSeriesId()
+                game.seasonType(),
+                game.seriesId()
         );
     }
 
-    private ScoreboardGameDto toScoreboardGame(Game game) {
+    private ScoreboardGameDto toScoreboardGame(GameListRow game) {
         return new ScoreboardGameDto(
-                game.getPublicGameId(),
-                game.getStatus().getApiValue(),
-                toCancelReason(game),
-                toKst(game.getScheduledAt()),
-                game.getStadium(),
-                toTeamSummary(game.getAwayTeam()),
-                toTeamSummary(game.getHomeTeam()),
-                game.getAwayScore(),
-                game.getHomeScore(),
+                game.publicGameId(),
+                game.status().getApiValue(),
+                toCancelReason(game.cancelReason()),
+                toKst(game.scheduledAt()),
+                game.stadium(),
+                new TeamSummaryDto(game.awayTeamCode(), game.awayTeamName(), game.awayTeamShortName(), game.awayTeamLogoUrl()),
+                new TeamSummaryDto(game.homeTeamCode(), game.homeTeamName(), game.homeTeamShortName(), game.homeTeamLogoUrl()),
+                game.awayScore(),
+                game.homeScore(),
                 null
         );
     }
@@ -492,8 +494,8 @@ public class GameReadService {
         );
     }
 
-    private String toCancelReason(Game game) {
-        return game.getCancelReason() == null ? null : game.getCancelReason().getApiValue();
+    private String toCancelReason(GameCancelReason reason) {
+        return reason == null ? null : reason.getApiValue();
     }
 
     private GameTotalsDto toTotals(
@@ -667,9 +669,9 @@ public class GameReadService {
         return value.trim();
     }
 
-    private OffsetDateTime latestUpdatedAt(List<Game> games) {
+    private OffsetDateTime latestUpdatedAt(List<GameListRow> games) {
         return games.stream()
-                .map(Game::getUpdatedAt)
+                .map(GameListRow::updatedAt)
                 .filter(updatedAt -> updatedAt != null)
                 .max(Comparator.naturalOrder())
                 .map(this::toKst)

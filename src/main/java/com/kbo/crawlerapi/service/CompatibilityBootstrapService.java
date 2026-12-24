@@ -15,10 +15,10 @@ import com.kbo.crawlerapi.api.dto.CompatibilityBootstrapNotificationDto;
 import com.kbo.crawlerapi.api.dto.CompatibilityBootstrapResponse;
 import com.kbo.crawlerapi.api.dto.CompatibilityBootstrapRunnerStateDto;
 import com.kbo.crawlerapi.api.dto.CompatibilityBootstrapTeamDto;
-import com.kbo.crawlerapi.domain.Game;
 import com.kbo.crawlerapi.domain.GameSnapshot;
 import com.kbo.crawlerapi.domain.GameStatus;
 import com.kbo.crawlerapi.domain.Team;
+import com.kbo.crawlerapi.repository.GameListRow;
 import com.kbo.crawlerapi.repository.GameRepository;
 import com.kbo.crawlerapi.repository.GameSnapshotRepository;
 import com.kbo.crawlerapi.repository.TeamRepository;
@@ -47,16 +47,16 @@ public class CompatibilityBootstrapService {
 
     public CompatibilityBootstrapResponse getBootstrap() {
         LocalDate today = LocalDate.now(applicationClock);
-        List<Game> allGames = gameRepository.findAllByOrderByGameDateAscScheduledAtAscPublicGameIdAsc()
+        List<GameListRow> allGames = gameRepository.findAllListRows()
                 .stream().filter(game -> !game.isRemovedFromSchedule()).toList();
 
         Map<UUID, GameSnapshot> todaysSnapshotsByGameId = new HashMap<>();
         allGames.stream()
-                .filter(game -> game.getGameDate().equals(today))
+                .filter(game -> game.gameDate().equals(today))
                 .forEach(game -> {
                     GameSnapshot latestSnapshot = findLatestSnapshotForGame(game);
                     if (latestSnapshot != null) {
-                        todaysSnapshotsByGameId.put(game.getId(), latestSnapshot);
+                        todaysSnapshotsByGameId.put(game.id(), latestSnapshot);
                     }
                 });
 
@@ -66,15 +66,15 @@ public class CompatibilityBootstrapService {
                         .map(this::toTeamDto)
                         .toList(),
                 allGames.stream()
-                        .map(game -> toGameDto(game, todaysSnapshotsByGameId.get(game.getId())))
+                        .map(game -> toGameDto(game, todaysSnapshotsByGameId.get(game.id())))
                         .toList(),
                 List.<CompatibilityBootstrapNotificationDto>of(),
                 null
         );
     }
 
-    private GameSnapshot findLatestSnapshotForGame(Game game) {
-        return gameSnapshotRepository.findTopByGame_IdOrderByFetchedAtDescCreatedAtDesc(game.getId())
+    private GameSnapshot findLatestSnapshotForGame(GameListRow game) {
+        return gameSnapshotRepository.findTopByGame_IdOrderByFetchedAtDescCreatedAtDesc(game.id())
                 .orElse(null);
     }
 
@@ -89,45 +89,45 @@ public class CompatibilityBootstrapService {
         );
     }
 
-    private CompatibilityBootstrapGameDto toGameDto(Game game, GameSnapshot latestSnapshot) {
+    private CompatibilityBootstrapGameDto toGameDto(GameListRow game, GameSnapshot latestSnapshot) {
         return new CompatibilityBootstrapGameDto(
-                game.getId(),
-                game.getProviderGameId(),
-                toKst(game.getScheduledAt()),
-                game.getStadium(),
-                game.getAwayTeam().getTeamCode(),
-                game.getHomeTeam().getTeamCode(),
+                game.id(),
+                game.providerGameId(),
+                toKst(game.scheduledAt()),
+                game.stadium(),
+                game.awayTeamCode(),
+                game.homeTeamCode(),
                 resolvedAwayScore(game, latestSnapshot),
                 resolvedHomeScore(game, latestSnapshot),
                 toStatusCode(game),
                 toStatusText(game),
-                game.getSeasonType(),
+                game.seasonType(),
                 toInningText(game, latestSnapshot),
                 toRunnerState(latestSnapshot),
                 latestSnapshot != null ? latestSnapshot.getOuts() : null,
                 null,
                 List.<CompatibilityBootstrapGameEventDto>of(),
                 null,
-                game.getSeriesId()
+                game.seriesId()
         );
     }
 
-    private Integer resolvedAwayScore(Game game, GameSnapshot latestSnapshot) {
+    private Integer resolvedAwayScore(GameListRow game, GameSnapshot latestSnapshot) {
         if (latestSnapshot != null && latestSnapshot.getAwayScore() != null) {
             return latestSnapshot.getAwayScore();
         }
-        return game.getAwayScore();
+        return game.awayScore();
     }
 
-    private Integer resolvedHomeScore(Game game, GameSnapshot latestSnapshot) {
+    private Integer resolvedHomeScore(GameListRow game, GameSnapshot latestSnapshot) {
         if (latestSnapshot != null && latestSnapshot.getHomeScore() != null) {
             return latestSnapshot.getHomeScore();
         }
-        return game.getHomeScore();
+        return game.homeScore();
     }
 
-    private String toStatusCode(Game game) {
-        return switch (game.getStatus()) {
+    private String toStatusCode(GameListRow game) {
+        return switch (game.status()) {
             case SCHEDULED -> "PRE";
             case LIVE -> "LIVE";
             case FINAL -> "FINAL";
@@ -137,8 +137,8 @@ public class CompatibilityBootstrapService {
         };
     }
 
-    private String toStatusText(Game game) {
-        return switch (game.getStatus()) {
+    private String toStatusText(GameListRow game) {
+        return switch (game.status()) {
             case SCHEDULED -> "예정";
             case LIVE -> "LIVE";
             case FINAL -> "종료";
@@ -149,17 +149,17 @@ public class CompatibilityBootstrapService {
         };
     }
 
-    private String toInningText(Game game, GameSnapshot latestSnapshot) {
+    private String toInningText(GameListRow game, GameSnapshot latestSnapshot) {
         if (latestSnapshot != null && latestSnapshot.getInningLabel() != null) {
             return latestSnapshot.getInningLabel();
         }
-        if (game.getStatus() == GameStatus.FINAL) {
+        if (game.status() == GameStatus.FINAL) {
             return "종료";
         }
-        if (game.getStatus() == GameStatus.CANCELLED) {
+        if (game.status() == GameStatus.CANCELLED) {
             return "취소";
         }
-        return game.getInningState();
+        return game.inningState();
     }
 
     private CompatibilityBootstrapRunnerStateDto toRunnerState(GameSnapshot latestSnapshot) {

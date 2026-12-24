@@ -23,6 +23,10 @@ public class Game {
     public static final String REMOVED_SCHEDULE_REASON = "포스트시즌 공식 일정 변경으로 기존 일정 제외";
 
     public boolean isRemovedFromSchedule() {
+        return isRemovedFromSchedule(status, seasonType, statusReason);
+    }
+
+    public static boolean isRemovedFromSchedule(GameStatus status, String seasonType, String statusReason) {
         return status == GameStatus.CANCELLED
                 && GameSeasonType.POSTSEASON.getApiValue().equals(seasonType)
                 && REMOVED_SCHEDULE_REASON.equals(statusReason);
