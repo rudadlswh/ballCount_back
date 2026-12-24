@@ -25,6 +25,7 @@ import com.kbo.crawlerapi.domain.Game;
 import com.kbo.crawlerapi.domain.GameSnapshot;
 import com.kbo.crawlerapi.domain.GameStatus;
 import com.kbo.crawlerapi.domain.Team;
+import com.kbo.crawlerapi.repository.GameListRows;
 import com.kbo.crawlerapi.repository.GameRepository;
 import com.kbo.crawlerapi.repository.GameSnapshotRepository;
 import com.kbo.crawlerapi.repository.TeamRepository;
@@ -147,8 +148,8 @@ class CompatibilityBootstrapServiceTest {
                 OffsetDateTime.of(2026, 4, 10, 20, 0, 0, 0, ZoneOffset.ofHours(9))
         );
 
-        when(gameRepository.findAllByOrderByGameDateAscScheduledAtAscPublicGameIdAsc())
-                .thenReturn(List.of(aprilGame, mayGame));
+        when(gameRepository.findAllListRows())
+                .thenReturn(GameListRows.of(aprilGame, mayGame));
         when(teamRepository.findAll()).thenReturn(List.of(lg, kia));
         when(gameSnapshotRepository.findTopByGame_IdOrderByFetchedAtDescCreatedAtDesc(eq(aprilGame.getId())))
                 .thenReturn(Optional.of(liveSnapshot));

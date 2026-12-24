@@ -34,6 +34,7 @@ import com.kbo.crawlerapi.domain.Team;
 import com.kbo.crawlerapi.repository.GameBoxscoreRecordReadRepository;
 import com.kbo.crawlerapi.repository.GameBoxscoreRecordReadRepository.BatterRecordReadRow;
 import com.kbo.crawlerapi.repository.GameBoxscoreRecordReadRepository.PitcherRecordReadRow;
+import com.kbo.crawlerapi.repository.GameListRows;
 import com.kbo.crawlerapi.repository.GameRepository;
 import com.kbo.crawlerapi.repository.GameSnapshotRepository;
 import com.kbo.crawlerapi.repository.LineScoreRepository;
@@ -87,9 +88,9 @@ class GameReadServiceTest {
                 date.atTime(14, 0).atOffset(ZoneOffset.ofHours(9)), "대구", GameStatus.CANCELLED,
                 home, away, null, null, null, true, false, GameCancelReason.RAIN, "우천취소", OffsetDateTime.now(FIXED_CLOCK));
         rain.syncSeries(5);
-        when(gameRepository.findByGameDateOrderByScheduledAtAscPublicGameIdAsc(date)).thenReturn(List.of(removed, rain));
-        when(gameRepository.findByGameDateBetweenOrderByGameDateAscScheduledAtAscPublicGameIdAsc(
-                date.withDayOfMonth(1), date.withDayOfMonth(31))).thenReturn(List.of(removed, rain));
+        when(gameRepository.findListRowsBetween(date, date)).thenReturn(GameListRows.of(removed, rain));
+        when(gameRepository.findListRowsBetween(
+                date.withDayOfMonth(1), date.withDayOfMonth(31))).thenReturn(GameListRows.of(removed, rain));
         assertThat(gameReadService.getGamesByDate(date).games()).extracting(game -> game.id()).containsExactly("rain");
         assertThat(gameReadService.getGamesByMonth(YearMonth.from(date)).games()).extracting(game -> game.id()).containsExactly("rain");
         assertThat(gameReadService.getScoreboard(date).games()).hasSize(1);
@@ -140,8 +141,8 @@ class GameReadServiceTest {
 
         game.syncSeries(4);
 
-        when(gameRepository.findByGameDateOrderByScheduledAtAscPublicGameIdAsc(eq(LocalDate.of(2026, 4, 9))))
-                .thenReturn(List.of(game));
+        when(gameRepository.findListRowsBetween(eq(LocalDate.of(2026, 4, 9)), eq(LocalDate.of(2026, 4, 9))))
+                .thenReturn(GameListRows.of(game));
 
         GamesByDateResponse response = gameReadService.getGamesByDate(LocalDate.of(2026, 4, 9));
 
@@ -160,10 +161,10 @@ class GameReadServiceTest {
 
     @Test
     void getGamesByMonthReturnsMonthScopedResponse() {
-        when(gameRepository.findByGameDateBetweenOrderByGameDateAscScheduledAtAscPublicGameIdAsc(
+        when(gameRepository.findListRowsBetween(
                 eq(LocalDate.of(2026, 4, 1)),
                 eq(LocalDate.of(2026, 4, 30))
-        )).thenReturn(List.of());
+        )).thenReturn(GameListRows.of());
 
         GamesByMonthResponse response = gameReadService.getGamesByMonth(YearMonth.of(2026, 4));
 
@@ -175,8 +176,8 @@ class GameReadServiceTest {
 
     @Test
     void getScoreboardDefaultsToCurrentKstDate() {
-        when(gameRepository.findByGameDateOrderByScheduledAtAscPublicGameIdAsc(eq(LocalDate.of(2026, 4, 9))))
-                .thenReturn(List.of());
+        when(gameRepository.findListRowsBetween(eq(LocalDate.of(2026, 4, 9)), eq(LocalDate.of(2026, 4, 9))))
+                .thenReturn(GameListRows.of());
 
         ScoreboardResponse response = gameReadService.getScoreboard(null);
 
@@ -620,8 +621,8 @@ class GameReadServiceTest {
                 OffsetDateTime.of(2026, 4, 9, 18, 0, 0, 0, ZoneOffset.ofHours(9))
         );
 
-        when(gameRepository.findByGameDateOrderByScheduledAtAscPublicGameIdAsc(eq(LocalDate.of(2026, 4, 9))))
-                .thenReturn(List.of(game));
+        when(gameRepository.findListRowsBetween(eq(LocalDate.of(2026, 4, 9)), eq(LocalDate.of(2026, 4, 9))))
+                .thenReturn(GameListRows.of(game));
 
         GamesByDateResponse response = gameReadService.getGamesByDate(LocalDate.of(2026, 4, 9));
 

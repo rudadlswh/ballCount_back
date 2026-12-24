@@ -27,27 +27,33 @@ public class AttendanceRepository {
     }
 
     public Optional<UUID> resolveGameId(String gameIdentifier) {
+        // 조건마다 인덱스를 타도록 나눕니다. id::text 비교나 OR로 묶으면 games 전체를 순차 스캔합니다.
         return jdbcTemplate.query(
                 """
                 SELECT id
-                FROM games
-                WHERE id::text = ?
-                   OR public_game_id = ?
-                   OR provider_game_id = ?
-                ORDER BY CASE
-                    WHEN id::text = ? THEN 0
-                    WHEN public_game_id = ? THEN 1
-                    ELSE 2
-                END
+                FROM (
+                    SELECT id, 0 AS priority FROM games WHERE id = CAST(? AS uuid)
+                    UNION ALL
+                    SELECT id, 1 AS priority FROM games WHERE public_game_id = ?
+                    UNION ALL
+                    SELECT id, 2 AS priority FROM games WHERE provider_game_id = ?
+                ) matches
+                ORDER BY priority
                 LIMIT 1
                 """,
                 (rs, rowNum) -> rs.getObject("id", UUID.class),
-                gameIdentifier,
-                gameIdentifier,
-                gameIdentifier,
+                canonicalUuidOrNull(gameIdentifier),
                 gameIdentifier,
                 gameIdentifier
         ).stream().findFirst();
+    }
+
+    private String canonicalUuidOrNull(String value) {
+        try {
+            return UUID.fromString(value).toString().equals(value) ? value : null;
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
     }
 
     public void upsert(UUID installationId, UUID gameId) {

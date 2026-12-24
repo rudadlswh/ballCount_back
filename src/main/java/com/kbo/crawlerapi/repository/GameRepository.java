@@ -15,14 +15,32 @@ import com.kbo.crawlerapi.domain.GameStatus;
 
 public interface GameRepository extends JpaRepository<Game, UUID> {
 
-    @EntityGraph(attributePaths = {"homeTeam", "awayTeam"})
-    List<Game> findAllByOrderByGameDateAscScheduledAtAscPublicGameIdAsc();
+    String LIST_ROW_SELECT = """
+            SELECT new com.kbo.crawlerapi.repository.GameListRow(
+                g.id, g.publicGameId, g.provider, g.providerGameId, g.gameDate, g.scheduledAt, g.stadium,
+                g.status, g.statusReason, g.isCancelled, g.isPostponed, g.cancelReason,
+                away.teamCode, away.name, away.shortName, away.logoUrl,
+                home.teamCode, home.name, home.shortName, home.logoUrl,
+                g.awayScore, g.homeScore, g.inningState, g.awayStartingPitcherName, g.homeStartingPitcherName,
+                g.seasonType, g.seriesId, g.updatedAt, g.sourceUpdatedAt)
+            FROM Game g
+            JOIN g.awayTeam away
+            JOIN g.homeTeam home
+            """;
+
+    @Query(LIST_ROW_SELECT + """
+            ORDER BY g.gameDate ASC, g.scheduledAt ASC, g.publicGameId ASC
+            """)
+    List<GameListRow> findAllListRows();
 
     @EntityGraph(attributePaths = {"homeTeam", "awayTeam"})
     List<Game> findByGameDateOrderByScheduledAtAscPublicGameIdAsc(LocalDate gameDate);
 
-    @EntityGraph(attributePaths = {"homeTeam", "awayTeam"})
-    List<Game> findByGameDateBetweenOrderByGameDateAscScheduledAtAscPublicGameIdAsc(LocalDate startDate, LocalDate endDate);
+    @Query(LIST_ROW_SELECT + """
+            WHERE g.gameDate BETWEEN :startDate AND :endDate
+            ORDER BY g.gameDate ASC, g.scheduledAt ASC, g.publicGameId ASC
+            """)
+    List<GameListRow> findListRowsBetween(@Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
 
     @EntityGraph(attributePaths = {"homeTeam", "awayTeam"})
     List<Game> findByGameDateBetweenAndStatusOrderByGameDateAscScheduledAtAscPublicGameIdAsc(
