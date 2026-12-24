@@ -54,6 +54,9 @@ server:
         secure: ${ADMIN_SESSION_COOKIE_SECURE:false}
 
 app:
+  bootstrap:
+    # /v1/bootstrap 응답을 보관하는 시간. 0이면 매 요청 새로 계산한다.
+    cache-ttl: ${BOOTSTRAP_CACHE_TTL:PT2S}
   retention:
     enabled: ${DATA_RETENTION_ENABLED:true}
   admin-ui:

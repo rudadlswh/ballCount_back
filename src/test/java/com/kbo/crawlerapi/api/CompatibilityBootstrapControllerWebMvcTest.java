@@ -3,6 +3,8 @@ package com.kbo.crawlerapi.api;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.OffsetDateTime;
@@ -22,6 +24,7 @@ import com.kbo.crawlerapi.api.dto.CompatibilityBootstrapNotificationDto;
 import com.kbo.crawlerapi.api.dto.CompatibilityBootstrapResponse;
 import com.kbo.crawlerapi.api.dto.CompatibilityBootstrapRunnerStateDto;
 import com.kbo.crawlerapi.api.dto.CompatibilityBootstrapTeamDto;
+import com.kbo.crawlerapi.service.BootstrapPayloadCache;
 import com.kbo.crawlerapi.service.CompatibilityBootstrapService;
 
 class CompatibilityBootstrapControllerWebMvcTest {
@@ -30,15 +33,18 @@ class CompatibilityBootstrapControllerWebMvcTest {
 
     @BeforeEach
     void setUp() {
-        CompatibilityBootstrapController controller = new CompatibilityBootstrapController(new StubCompatibilityBootstrapService());
+        var objectMapper = Jackson2ObjectMapperBuilder.json()
+                .modules(new JavaTimeModule())
+                .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
+                .build();
+        var cache = new BootstrapPayloadCache(new StubCompatibilityBootstrapService(), objectMapper,
+                java.time.Clock.systemUTC(), java.time.Duration.ZERO);
+        CompatibilityBootstrapController controller = new CompatibilityBootstrapController(cache);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new ApiExceptionHandler())
-                .setMessageConverters(new MappingJackson2HttpMessageConverter(
-                        Jackson2ObjectMapperBuilder.json()
-                                .modules(new JavaTimeModule())
-                                .featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-                                .build()
-                ))
+                .setMessageConverters(
+                        new org.springframework.http.converter.ByteArrayHttpMessageConverter(),
+                        new MappingJackson2HttpMessageConverter(objectMapper))
                 .build();
     }
 
@@ -62,6 +68,46 @@ class CompatibilityBootstrapControllerWebMvcTest {
                 .andExpect(jsonPath("$.games[0].bases.first").value(true))
                 .andExpect(jsonPath("$.notifications.length()").value(0))
                 .andExpect(jsonPath("$.settings").doesNotExist());
+    }
+
+    @Test
+    void getBootstrapReturnsNotModifiedForMatchingEtag() throws Exception {
+        String etag = mockMvc.perform(get("/v1/bootstrap"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("ETag", org.hamcrest.Matchers.startsWith("W/\"")))
+                .andReturn().getResponse().getHeader("ETag");
+
+        mockMvc.perform(get("/v1/bootstrap").header("If-None-Match", etag))
+                .andExpect(status().isNotModified())
+                .andExpect(content().bytes(new byte[0]));
+        mockMvc.perform(get("/v1/bootstrap").header("If-None-Match", "W/\"stale\""))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void getBootstrapServesPrecompressedBodyOnlyWhenClientAcceptsGzip() throws Exception {
+        byte[] plain = mockMvc.perform(get("/v1/bootstrap"))
+                .andExpect(header().doesNotExist("Content-Encoding"))
+                .andExpect(header().string("Vary", "Accept-Encoding"))
+                .andReturn().getResponse().getContentAsByteArray();
+        byte[] compressed = mockMvc.perform(get("/v1/bootstrap").header("Accept-Encoding", "gzip, deflate, br"))
+                .andExpect(header().string("Content-Encoding", "gzip"))
+                .andReturn().getResponse().getContentAsByteArray();
+        try (var input = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(compressed))) {
+            org.assertj.core.api.Assertions.assertThat(input.readAllBytes()).isEqualTo(plain);
+        }
+        mockMvc.perform(get("/v1/bootstrap").header("Accept-Encoding", "gzip;q=0, identity"))
+                .andExpect(header().doesNotExist("Content-Encoding"));
+    }
+
+    @Test
+    void acceptsGzipParsesQualityValues() {
+        org.assertj.core.api.Assertions.assertThat(CompatibilityBootstrapController.acceptsGzip("gzip")).isTrue();
+        org.assertj.core.api.Assertions.assertThat(CompatibilityBootstrapController.acceptsGzip("br, GZIP;q=0.5")).isTrue();
+        org.assertj.core.api.Assertions.assertThat(CompatibilityBootstrapController.acceptsGzip("gzip;q=0")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(CompatibilityBootstrapController.acceptsGzip("gzip; q=0.000")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(CompatibilityBootstrapController.acceptsGzip("deflate")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(CompatibilityBootstrapController.acceptsGzip(null)).isFalse();
     }
 
     private static final class StubCompatibilityBootstrapService extends CompatibilityBootstrapService {
